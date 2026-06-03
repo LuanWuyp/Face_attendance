@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Lịch Sử Điểm Danh — Hệ Thống Điểm Danh{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1>📋 Lịch Sử Điểm Danh</h1>
+    <p>Xem và xuất danh sách điểm danh theo ngày</p>
+</div>
+
+<div class="card animate-in" style="margin-bottom: 1.5rem;">
+    <div class="card-header">
+        <div class="card-title">🔍 Chọn Ngày</div>
+    </div>
+    <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+        <input type="date" class="date-picker" id="record-date" onchange="loadRecords()" value="">
+        <button class="btn btn-primary btn-sm" onclick="loadRecords()" id="btn-load-records">
+            📊 Xem
+        </button>
+        <button class="btn btn-success btn-sm" onclick="exportRecords()" id="btn-export-records">
+            📥 Xuất Excel
+        </button>
+
+        {% if available_dates %}
+        <div style="margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap;">
+            <span style="color: var(--text-muted); font-size: 0.85rem; align-self: center;">Ngày có dữ liệu:</span>
+            {% for d in available_dates[:7] %}
+            <button class="btn btn-outline btn-sm" onclick="selectDate('{{ d }}')" style="font-size: 0.8rem;">
+                {{ d }}
+            </button>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card animate-in">
+    <div class="card-header">
+        <div class="card-title" id="records-title">📋 Danh Sách Điểm Danh</div>
+        <span class="badge badge-info" id="records-count">0 bản ghi</span>
+    </div>
+
+    <div class="table-container">
+        <table class="data-table" id="records-table">
+            <thead>
+                <tr>
+                    <th>STT</th>
+                    <th>Mã SV</th>
+                    <th>Họ Tên</th>
+                    <th>Ngày</th>
+                    <th>Giờ Vào</th>
+                    <th>Giờ Ra</th>
+                    <th>Trạng Thái</th>
+                </tr>
+            </thead>
+            <tbody id="records-tbody">
+            </tbody>
+        </table>
+    </div>
+
+    <div class="empty-state" id="records-empty">
+        <div class="empty-icon">📅</div>
+        <h3>Chọn ngày để xem dữ liệu</h3>
+        <p>Chọn ngày ở trên rồi bấm "Xem"</p>
+    </div>
+</div>
+
+<!-- Summary Card -->
+<div class="card animate-in" style="margin-top: 1.5rem; display: none;" id="summary-card">
+    <div class="card-header">
+        <div class="card-title">📊 Tổng Kết</div>
+    </div>
+    <div class="stats-grid" id="summary-stats">
+    </div>
+</div>
+
+<script>
+// Set default date to today
+document.getElementById('record-date').value = new Date().toISOString().split('T')[0];
+
+// Auto-load today's records
+loadRecords();
+
+function selectDate(dateStr) {
+    document.getElementById('record-date').value = dateStr;
+    loadRecords();
+}
+
+async function loadRecords() {
+    const dateStr = document.getElementById('record-date').value;
+    if (!dateStr) {
+        showToast('Vui lòng chọn ngày', 'warning');
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/records?date=${dateStr}`);
+        const data = await res.json();
+
+        const tbody = document.getElementById('records-tbody');
+        tbody.innerHTML = '';
+
+        const emptyEl = document.getElementById('records-empty');
+        const summaryCard = document.getElementById('summary-card');
+
+        if (data.records.length === 0) {
+            emptyEl.style.display = 'block';
+            emptyEl.querySelector('h3').textContent = 'Không có dữ liệu';
+            emptyEl.querySelector('p').textContent = `Không có điểm danh ngày ${dateStr}`;
+            summaryCard.style.display = 'none';
+        } else {
+            emptyEl.style.display = 'none';
+            summaryCard.style.display = 'block';
+
+            let checkedOut = 0;
+            let spoofed = 0;
+
+            data.records.forEach((r, idx) => {
+                const tr = document.createElement('tr');
+                let statusBadge = r.check_out_time
+                    ? '<span class="badge badge-success">Đã ra</span>'
+                    : '<span class="badge badge-warning">Đang trong</span>';
+                if (r.is_spoofed) {
+                    statusBadge += ' <span class="spoof-alert">⚠️ Giả mạo</span>';
+                    spoofed++;
+                }
+                if (r.check_out_time) checkedOut++;
+
+                tr.innerHTML = `
+                    <td>${idx + 1}</td>
+                    <td>${r.student_id}</td>
+                    <td style="font-weight: 600;">${r.name}</td>
+                    <td>${r.date}</td>
+                    <td>${r.check_in_time || '--:--:--'}</td>
+                    <td>${r.check_out_time || '--:--:--'}</td>
+                    <td>${statusBadge}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Summary
+            document.getElementById('summary-stats').innerHTML = `
+                <div class="stat-card blue">
+                    <div class="stat-icon">👥</div>
+                    <div class="stat-info">
+                        <h3>${data.records.length}</h3>
+                        <p>Tổng Điểm Danh</p>
+                    </div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-icon">✅</div>
+                    <div class="stat-info">
+                        <h3>${checkedOut}</h3>
+                        <p>Đã Check-out</p>
+                    </div>
+                </div>
+                <div class="stat-card orange">
+                    <div class="stat-icon">⏳</div>
+                    <div class="stat-info">
+                        <h3>${data.records.length - checkedOut}</h3>
+                        <p>Chưa Check-out</p>
+                    </div>
+                </div>
+                ${spoofed > 0 ? `
+                <div class="stat-card" style="border-left: 4px solid var(--accent-red);">
+                    <div class="stat-icon" style="background: rgba(239,68,68,0.15);">⚠️</div>
+                    <div class="stat-info">
+                        <h3 style="color: var(--accent-red);">${spoofed}</h3>
+                        <p>Nghi Giả Mạo</p>
+                    </div>
+                </div>` : ''}
+            `;
+        }
+
+        document.getElementById('records-title').textContent = `📋 Điểm Danh Ngày ${dateStr}`;
+        document.getElementById('records-count').textContent = data.records.length + ' bản ghi';
+
+    } catch (e) {
+        showToast('Lỗi tải dữ liệu', 'error');
+    }
+}
+
+function exportRecords() {
+    const dateStr = document.getElementById('record-date').value;
+    if (!dateStr) {
+        showToast('Vui lòng chọn ngày', 'warning');
+        return;
+    }
+    window.location.href = `/api/attendance/export?date=${dateStr}`;
+}
+</script>
+{% endblock %}

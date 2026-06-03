@@ -1,0 +1,7 @@
+flask
+opencv-python
+opencv-contrib-python
+numpy
+Pillow
+pandas
+openpyxl

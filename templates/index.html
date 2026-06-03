@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Hệ Thống Điểm Danh{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1>📊 Dashboard</h1>
+    <p>Tổng quan hệ thống nhận dạng khuôn mặt & điểm danh</p>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid stagger-children">
+    <div class="stat-card blue">
+        <div class="stat-icon">👥</div>
+        <div class="stat-info">
+            <h3 id="stat-total">{{ total_students }}</h3>
+            <p>Tổng Đăng Ký</p>
+        </div>
+    </div>
+    <div class="stat-card green">
+        <div class="stat-icon">✅</div>
+        <div class="stat-info">
+            <h3 id="stat-attended">{{ attendance_today }}</h3>
+            <p>Đã Điểm Danh Hôm Nay</p>
+        </div>
+    </div>
+    <div class="stat-card orange">
+        <div class="stat-icon">⏳</div>
+        <div class="stat-info">
+            <h3 id="stat-not-attended">{{ not_attended }}</h3>
+            <p>Chưa Điểm Danh</p>
+        </div>
+    </div>
+    <div class="stat-card purple">
+        <div class="stat-icon">🕐</div>
+        <div class="stat-info">
+            <h3 id="live-clock-big">--:--:--</h3>
+            <p>Thời Gian Hiện Tại</p>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions + Recent -->
+<div class="grid-2">
+    <!-- Quick Actions -->
+    <div class="card animate-in">
+        <div class="card-header">
+            <div class="card-title">⚡ Thao Tác Nhanh</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+            <a href="/register" class="btn btn-primary btn-block btn-lg" id="btn-go-register">
+                📝 Đăng Ký Khuôn Mặt Mới
+            </a>
+            <a href="/attendance" class="btn btn-success btn-block btn-lg" id="btn-go-attendance">
+                📸 Bắt Đầu Điểm Danh
+            </a>
+            <a href="/records" class="btn btn-outline btn-block btn-lg" id="btn-go-records">
+                📋 Xem Lịch Sử Điểm Danh
+            </a>
+            <button class="btn btn-outline btn-block" onclick="exportToday()" id="btn-export-today">
+                📥 Xuất Excel Hôm Nay
+            </button>
+        </div>
+    </div>
+
+    <!-- Recent Attendance -->
+    <div class="card animate-in">
+        <div class="card-header">
+            <div class="card-title">📋 Điểm Danh Gần Đây</div>
+            <span class="badge badge-info">Hôm nay</span>
+        </div>
+        {% if recent_attendance %}
+        <div class="table-container">
+            <table class="data-table" id="recent-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Họ Tên</th>
+                        <th>Giờ Vào</th>
+                        <th>Giờ Ra</th>
+                        <th>Trạng Thái</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in recent_attendance %}
+                    <tr>
+                        <td>{{ record.student_id }}</td>
+                        <td style="font-weight: 600;">{{ record.name }}</td>
+                        <td>{{ record.check_in_time or '--:--:--' }}</td>
+                        <td>{{ record.check_out_time or '--:--:--' }}</td>
+                        <td>
+                            {% if record.check_out_time %}
+                                <span class="badge badge-success">Đã ra</span>
+                            {% else %}
+                                <span class="badge badge-warning">Đang trong</span>
+                            {% endif %}
+                            {% if record.is_spoofed %}
+                                <span class="spoof-alert">⚠️ Nghi giả mạo</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📭</div>
+            <h3>Chưa có điểm danh hôm nay</h3>
+            <p>Bấm "Bắt Đầu Điểm Danh" để bắt đầu</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Students List -->
+<div class="card animate-in" style="margin-top: 1.5rem;">
+    <div class="card-header">
+        <div class="card-title">👥 Danh Sách Đã Đăng Ký</div>
+        <span class="badge badge-info">{{ total_students }} người</span>
+    </div>
+    {% if students %}
+    <div class="table-container">
+        <table class="data-table" id="students-table">
+            <thead>
+                <tr>
+                    <th>STT</th>
+                    <th>Mã SV</th>
+                    <th>Họ Tên</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in students %}
+                <tr>
+                    <td>{{ s.serial }}</td>
+                    <td>{{ s.student_id }}</td>
+                    <td style="font-weight: 600;">{{ s.name }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-icon">📝</div>
+        <h3>Chưa có ai đăng ký</h3>
+        <p>Hãy đăng ký khuôn mặt mới để bắt đầu</p>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function exportToday() {
+    window.location.href = '/api/attendance/export';
+}
+</script>
+{% endblock %}

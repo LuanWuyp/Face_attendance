@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Điểm Danh — Hệ Thống Điểm Danh{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1>📸 Điểm Danh</h1>
+    <p>Nhận dạng khuôn mặt qua camera hoặc upload ảnh</p>
+</div>
+
+<!-- Mode: Check-in / Check-out -->
+<div class="attendance-controls animate-in">
+    <div class="mode-selector">
+        <button class="mode-btn active" id="mode-checkin" onclick="setMode('check_in')">
+            📥 Check-in (Vào)
+        </button>
+        <button class="mode-btn checkout" id="mode-checkout" onclick="setMode('check_out')">
+            📤 Check-out (Ra)
+        </button>
+    </div>
+</div>
+
+<!-- Tabs: Camera / Upload -->
+<div class="tabs animate-in">
+    <button class="tab-btn active" onclick="switchTab('camera')" id="tab-camera-btn">
+        🎥 Camera Trực Tiếp
+    </button>
+    <button class="tab-btn" onclick="switchTab('upload')" id="tab-upload-btn">
+        📤 Upload Ảnh
+    </button>
+</div>
+
+<div class="grid-2">
+    <div>
+        <!-- Camera Tab -->
+        <div class="tab-content active" id="tab-camera">
+            <div class="card">
+                <div class="camera-container" id="attendance-camera-container">
+                    <video id="attendance-video" autoplay playsinline muted></video>
+                    <canvas id="attendance-canvas" class="camera-overlay"></canvas>
+                    <div class="camera-status">
+                        <div class="dot" id="att-cam-dot"></div>
+                        <span id="att-cam-status">Đang kết nối...</span>
+                    </div>
+                    <div class="face-count-badge" id="face-count" style="display: none;">
+                        0 khuôn mặt
+                    </div>
+                </div>
+
+                <div class="action-row">
+                    <button class="btn btn-success btn-lg" id="btn-start-attendance" onclick="startAttendance()">
+                        ▶️ Bắt Đầu Quét
+                    </button>
+                    <button class="btn btn-danger" id="btn-stop-attendance" onclick="stopAttendance()" style="display: none;">
+                        ⏹️ Dừng Quét
+                    </button>
+                    <button class="btn btn-outline" id="btn-camera-toggle" onclick="toggleCamera()">
+                        🔄 Bật Camera
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upload Tab -->
+        <div class="tab-content" id="tab-upload">
+            <div class="card">
+                <div class="upload-zone" id="upload-zone">
+                    <div class="upload-icon">📸</div>
+                    <h3>Kéo thả ảnh vào đây</h3>
+                    <p>hoặc click để chọn file (JPG, PNG)</p>
+                    <input type="file" id="upload-input" accept="image/*" onchange="handleUpload(event)">
+                </div>
+
+                <div class="upload-result" id="upload-result">
+                    <div class="result-image-container">
+                        <img id="upload-result-img" src="" alt="Kết quả nhận dạng">
+                    </div>
+                    <div id="upload-attendance-list"></div>
+                    <button class="btn btn-outline btn-sm" onclick="resetUpload()" id="btn-reset-upload">
+                        🔄 Upload ảnh khác
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Attendance Table -->
+    <div class="card animate-in">
+        <div class="card-header">
+            <div class="card-title">📋 Điểm Danh Hôm Nay</div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <span class="badge badge-info" id="attendance-count">{{ today_records|length }} người</span>
+                <button class="btn btn-outline btn-sm" onclick="exportToday()" id="btn-export">
+                    📥 Excel
+                </button>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table class="data-table" id="attendance-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Họ Tên</th>
+                        <th>Giờ Vào</th>
+                        <th>Giờ Ra</th>
+                        <th>Trạng Thái</th>
+                    </tr>
+                </thead>
+                <tbody id="attendance-tbody">
+                    {% for record in today_records %}
+                    <tr>
+                        <td>{{ record.student_id }}</td>
+                        <td style="font-weight: 600;">{{ record.name }}</td>
+                        <td>{{ record.check_in_time or '--:--:--' }}</td>
+                        <td>{{ record.check_out_time or '--:--:--' }}</td>
+                        <td>
+                            {% if record.check_out_time %}
+                                <span class="badge badge-success">Đã ra</span>
+                            {% else %}
+                                <span class="badge badge-warning">Đang trong</span>
+                            {% endif %}
+                            {% if record.is_spoofed %}
+                                <span class="spoof-alert">⚠️ Giả mạo</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if not today_records %}
+        <div class="empty-state" id="attendance-empty">
+            <div class="empty-icon">📭</div>
+            <h3>Chưa có điểm danh</h3>
+            <p>Bắt đầu quét camera hoặc upload ảnh</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+let attendanceMode = 'check_in';
+
+function setMode(mode) {
+    attendanceMode = mode;
+    document.getElementById('mode-checkin').classList.toggle('active', mode === 'check_in');
+    document.getElementById('mode-checkout').classList.toggle('active', mode === 'check_out');
+    showToast(mode === 'check_in' ? 'Chế độ: Check-in (Vào)' : 'Chế độ: Check-out (Ra)', 'info');
+}
+
+function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+
+    document.getElementById('tab-' + tab).classList.add('active');
+    document.getElementById('tab-' + tab + '-btn').classList.add('active');
+
+    if (tab === 'upload') {
+        stopAttendance();
+    }
+}
+
+function exportToday() {
+    window.location.href = '/api/attendance/export';
+}
+
+// Drag and drop
+const uploadZone = document.getElementById('upload-zone');
+uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadZone.classList.add('dragover');
+});
+uploadZone.addEventListener('dragleave', () => {
+    uploadZone.classList.remove('dragover');
+});
+uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        processUpload(files[0]);
+    }
+});
+
+function handleUpload(event) {
+    const file = event.target.files[0];
+    if (file) processUpload(file);
+}
+
+async function processUpload(file) {
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('type', attendanceMode);
+
+    showToast('Đang xử lý ảnh...', 'info');
+
+    try {
+        const res = await fetch('/api/attendance/upload', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            // Show result image
+            document.getElementById('upload-zone').style.display = 'none';
+            document.getElementById('upload-result').classList.add('active');
+            document.getElementById('upload-result-img').src = data.result_image;
+
+            // Show attendance results
+            const listEl = document.getElementById('upload-attendance-list');
+            listEl.innerHTML = '';
+
+            if (data.faces.length === 0) {
+                listEl.innerHTML = '<div class="empty-state"><h3>Không phát hiện khuôn mặt nào</h3></div>';
+            } else {
+                let html = '<div style="margin: 1rem 0;">';
+                html += `<p style="color: var(--text-secondary); margin-bottom: 0.5rem;">Phát hiện <strong>${data.face_count}</strong> khuôn mặt</p>`;
+
+                data.faces.forEach(face => {
+                    let badgeClass = face.is_known ? 'badge-success' : 'badge-danger';
+                    let badgeText = face.is_known ? 'Nhận dạng' : 'Người lạ';
+                    let spoofHtml = face.is_spoofed ? '<span class="spoof-alert">⚠️ NGHI GIẢ MẠO</span>' : '';
+
+                    html += `<div class="student-item">
+                        <div>
+                            <div class="student-name">${face.name}</div>
+                            <div class="student-id">Confidence: ${face.confidence.toFixed(1)} ${spoofHtml}</div>
+                        </div>
+                        <span class="badge ${badgeClass}">${badgeText}</span>
+                    </div>`;
+                });
+
+                if (data.attendance.length > 0) {
+                    html += '<div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">';
+                    html += '<p style="font-weight: 600; margin-bottom: 0.5rem;">Kết quả điểm danh:</p>';
+                    data.attendance.forEach(a => {
+                        let icon = a.success ? '✅' : 'ℹ️';
+                        let spoofWarn = a.is_spoofed ? ' <span class="spoof-alert">⚠️ Giả mạo</span>' : '';
+                        html += `<p style="font-size: 0.9rem; color: var(--text-secondary); margin: 4px 0;">${icon} ${a.message}${spoofWarn}</p>`;
+                    });
+                    html += '</div>';
+                }
+
+                html += '</div>';
+                listEl.innerHTML = html;
+            }
+
+            // Refresh attendance table
+            refreshAttendanceTable();
+            showToast(`Phát hiện ${data.face_count} khuôn mặt`, 'success');
+        }
+    } catch (e) {
+        showToast('Lỗi xử lý ảnh: ' + e.message, 'error');
+    }
+}
+
+function resetUpload() {
+    document.getElementById('upload-zone').style.display = '';
+    document.getElementById('upload-result').classList.remove('active');
+    document.getElementById('upload-input').value = '';
+}
+
+async function refreshAttendanceTable() {
+    try {
+        const res = await fetch('/api/attendance/today');
+        const data = await res.json();
+
+        const tbody = document.getElementById('attendance-tbody');
+        tbody.innerHTML = '';
+
+        const emptyEl = document.getElementById('attendance-empty');
+        if (emptyEl) emptyEl.style.display = data.records.length > 0 ? 'none' : 'block';
+
+        document.getElementById('attendance-count').textContent = data.records.length + ' người';
+
+        data.records.forEach(r => {
+            const tr = document.createElement('tr');
+            let statusBadge = r.check_out_time
+                ? '<span class="badge badge-success">Đã ra</span>'
+                : '<span class="badge badge-warning">Đang trong</span>';
+            if (r.is_spoofed) statusBadge += ' <span class="spoof-alert">⚠️ Giả mạo</span>';
+
+            tr.innerHTML = `
+                <td>${r.student_id}</td>
+                <td style="font-weight: 600;">${r.name}</td>
+                <td>${r.check_in_time || '--:--:--'}</td>
+                <td>${r.check_out_time || '--:--:--'}</td>
+                <td>${statusBadge}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    } catch (e) {
+        console.error('Refresh error:', e);
+    }
+}
+</script>
+{% endblock %}

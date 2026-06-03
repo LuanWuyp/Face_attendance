@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Hệ Thống Điểm Danh{% endblock %}</title>
+    <meta name="description" content="Hệ thống nhận dạng khuôn mặt và điểm danh tự động">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar" id="main-navbar">
+        <div class="nav-brand">
+            <span class="nav-logo">👁️</span>
+            <span class="nav-title">FaceAttend</span>
+        </div>
+        <div class="nav-links">
+            <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}" id="nav-dashboard">
+                <span class="nav-icon">📊</span> Dashboard
+            </a>
+            <a href="/register" class="nav-link {% if request.path == '/register' %}active{% endif %}" id="nav-register">
+                <span class="nav-icon">📝</span> Đăng Ký
+            </a>
+            <a href="/attendance" class="nav-link {% if request.path == '/attendance' %}active{% endif %}" id="nav-attendance">
+                <span class="nav-icon">📸</span> Điểm Danh
+            </a>
+            <a href="/records" class="nav-link {% if request.path == '/records' %}active{% endif %}" id="nav-records">
+                <span class="nav-icon">📋</span> Lịch Sử
+            </a>
+        </div>
+        <div class="nav-clock" id="nav-clock"></div>
+    </nav>
+
+    <!-- Toast container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Main content -->
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>© 2026 FaceAttend — Hệ Thống Nhận Dạng Khuôn Mặt & Điểm Danh</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

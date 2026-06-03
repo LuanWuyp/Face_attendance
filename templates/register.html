@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Đăng Ký Khuôn Mặt — Hệ Thống Điểm Danh{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h1>📝 Đăng Ký Khuôn Mặt</h1>
+    <p>Thu thập mẫu khuôn mặt qua camera để đăng ký vào hệ thống</p>
+</div>
+
+<div class="grid-2">
+    <!-- Registration Form + Camera -->
+    <div>
+        <!-- Form -->
+        <div class="card animate-in" style="margin-bottom: 1.5rem;">
+            <div class="card-header">
+                <div class="card-title">📋 Thông Tin Đăng Ký</div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="reg-id">Mã Sinh Viên / ID</label>
+                <input type="text" class="form-input" id="reg-id" placeholder="Nhập mã SV (VD: SV001)">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="reg-name">Họ và Tên</label>
+                <input type="text" class="form-input" id="reg-name" placeholder="Nhập họ và tên đầy đủ">
+            </div>
+            <div class="action-row">
+                <button class="btn btn-primary" id="btn-register" onclick="registerStudent()">
+                    ✅ Đăng Ký
+                </button>
+                <button class="btn btn-outline" id="btn-clear-form" onclick="clearForm()">
+                    🗑️ Xóa
+                </button>
+            </div>
+        </div>
+
+        <!-- Camera for Sample Collection -->
+        <div class="card animate-in" id="capture-section" style="display: none;">
+            <div class="card-header">
+                <div class="card-title">📸 Thu Thập Mẫu Khuôn Mặt</div>
+                <span class="badge badge-info" id="capture-person-name"></span>
+            </div>
+
+            <div class="camera-container" id="register-camera-container">
+                <video id="register-video" autoplay playsinline muted></video>
+                <canvas id="register-overlay" class="camera-overlay"></canvas>
+                <div class="camera-status">
+                    <div class="dot" id="register-cam-dot"></div>
+                    <span id="register-cam-status">Đang kết nối...</span>
+                </div>
+            </div>
+
+            <!-- Progress -->
+            <div style="margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="form-label" style="margin: 0;">Tiến trình thu thập</span>
+                    <span class="progress-text" id="capture-progress-text">0 / 100</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="capture-progress" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <div class="action-row">
+                <button class="btn btn-success btn-lg" id="btn-start-capture" onclick="startCapture()">
+                    🎬 Bắt Đầu Chụp
+                </button>
+                <button class="btn btn-danger" id="btn-stop-capture" onclick="stopCapture()" style="display: none;">
+                    ⏹️ Dừng Chụp
+                </button>
+                <button class="btn btn-primary" id="btn-train" onclick="trainModel()" style="display: none;">
+                    🧠 Huấn Luyện Model
+                </button>
+            </div>
+
+            <p id="capture-message" style="margin-top: 0.75rem; color: var(--text-secondary); font-size: 0.85rem;"></p>
+        </div>
+    </div>
+
+    <!-- Registered Students List -->
+    <div class="card animate-in">
+        <div class="card-header">
+            <div class="card-title">👥 Danh Sách Đã Đăng Ký</div>
+            <span class="badge badge-info" id="student-count">{{ students|length }} người</span>
+        </div>
+        <div class="student-list" id="student-list">
+            {% if students %}
+                {% for s in students %}
+                <div class="student-item">
+                    <div>
+                        <div class="student-name">{{ s.name }}</div>
+                        <div class="student-id">ID: {{ s.student_id }} | Serial: {{ s.serial }}</div>
+                    </div>
+                    <span class="badge badge-success">✅ Đã đăng ký</span>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">
+                    <div class="empty-icon">📝</div>
+                    <h3>Chưa có ai đăng ký</h3>
+                    <p>Điền thông tin bên trái để bắt đầu</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+let registerStream = null;
+let captureInterval = null;
+let currentRegistration = null;
+
+function clearForm() {
+    document.getElementById('reg-id').value = '';
+    document.getElementById('reg-name').value = '';
+}
+
+async function registerStudent() {
+    const studentId = document.getElementById('reg-id').value.trim();
+    const name = document.getElementById('reg-name').value.trim();
+
+    if (!studentId || !name) {
+        showToast('Vui lòng nhập đầy đủ ID và Tên', 'warning');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_id: studentId, name: name })
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            showToast(data.message, 'success');
+            currentRegistration = {
+                student_id: data.student_id,
+                name: data.name,
+                serial: data.serial
+            };
+
+            // Show capture section
+            document.getElementById('capture-section').style.display = 'block';
+            document.getElementById('capture-person-name').textContent = data.name;
+
+            // Add to student list
+            addStudentToList(data);
+
+            // Start camera
+            startRegisterCamera();
+        } else {
+            showToast(data.message, 'error');
+        }
+    } catch (e) {
+        showToast('Lỗi kết nối server', 'error');
+    }
+}
+
+function addStudentToList(data) {
+    const list = document.getElementById('student-list');
+    // Remove empty state if exists
+    const empty = list.querySelector('.empty-state');
+    if (empty) empty.remove();
+
+    const item = document.createElement('div');
+    item.className = 'student-item';
+    item.innerHTML = `
+        <div>
+            <div class="student-name">${data.name}</div>
+            <div class="student-id">ID: ${data.student_id} | Serial: ${data.serial}</div>
+        </div>
+        <span class="badge badge-success">✅ Đã đăng ký</span>
+    `;
+    list.prepend(item);
+
+    // Update count
+    const countBadge = document.getElementById('student-count');
+    const currentCount = parseInt(countBadge.textContent) || 0;
+    countBadge.textContent = (currentCount + 1) + ' người';
+}
+
+async function startRegisterCamera() {
+    try {
+        registerStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 480, facingMode: 'user' }
+        });
+        const video = document.getElementById('register-video');
+        video.srcObject = registerStream;
+        document.getElementById('register-cam-dot').classList.add('active');
+        document.getElementById('register-cam-status').textContent = 'Camera sẵn sàng';
+    } catch (e) {
+        showToast('Không thể truy cập camera: ' + e.message, 'error');
+    }
+}
+
+function startCapture() {
+    if (!currentRegistration || !registerStream) {
+        showToast('Vui lòng đăng ký trước', 'warning');
+        return;
+    }
+
+    document.getElementById('btn-start-capture').style.display = 'none';
+    document.getElementById('btn-stop-capture').style.display = 'inline-flex';
+    document.getElementById('btn-train').style.display = 'none';
+    document.getElementById('capture-message').textContent = 'Đang chụp... Hãy di chuyển đầu nhẹ nhàng để thu thập nhiều góc.';
+
+    captureInterval = setInterval(captureFrame, 300);
+}
+
+function stopCapture() {
+    if (captureInterval) {
+        clearInterval(captureInterval);
+        captureInterval = null;
+    }
+    document.getElementById('btn-start-capture').style.display = 'inline-flex';
+    document.getElementById('btn-stop-capture').style.display = 'none';
+    document.getElementById('btn-train').style.display = 'inline-flex';
+    document.getElementById('capture-message').textContent = 'Đã dừng chụp. Bấm "Huấn Luyện Model" để hoàn tất.';
+}
+
+async function captureFrame() {
+    const video = document.getElementById('register-video');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    const imageData = canvas.toDataURL('image/jpeg', 0.8);
+
+    try {
+        const res = await fetch('/api/capture-frame', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                image: imageData,
+                student_id: currentRegistration.student_id,
+                name: currentRegistration.name,
+                serial: currentRegistration.serial
+            })
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            const pct = Math.min((data.count / data.target) * 100, 100);
+            document.getElementById('capture-progress').style.width = pct + '%';
+            document.getElementById('capture-progress-text').textContent = data.count + ' / ' + data.target;
+
+            if (data.count >= data.target) {
+                stopCapture();
+                showToast('Đã chụp đủ 100 ảnh mẫu!', 'success');
+                document.getElementById('capture-message').textContent = '✅ Hoàn tất thu thập! Bấm "Huấn Luyện Model" để lưu.';
+            }
+        }
+    } catch (e) {
+        console.error('Capture error:', e);
+    }
+}
+
+async function trainModel() {
+    document.getElementById('btn-train').disabled = true;
+    document.getElementById('btn-train').textContent = '⏳ Đang huấn luyện...';
+    showToast('Đang huấn luyện model, vui lòng đợi...', 'info');
+
+    try {
+        const res = await fetch('/api/train', { method: 'POST' });
+        const data = await res.json();
+
+        if (data.success) {
+            showToast(data.message, 'success');
+            document.getElementById('capture-message').textContent = '✅ ' + data.message;
+
+            // Stop camera
+            if (registerStream) {
+                registerStream.getTracks().forEach(t => t.stop());
+                registerStream = null;
+            }
+
+            // Reset form
+            setTimeout(() => {
+                document.getElementById('capture-section').style.display = 'none';
+                clearForm();
+                currentRegistration = null;
+            }, 2000);
+        } else {
+            showToast(data.message, 'error');
+        }
+    } catch (e) {
+        showToast('Lỗi huấn luyện model', 'error');
+    }
+
+    document.getElementById('btn-train').disabled = false;
+    document.getElementById('btn-train').textContent = '🧠 Huấn Luyện Model';
+}
+
+// Cleanup on page leave
+window.addEventListener('beforeunload', () => {
+    if (registerStream) {
+        registerStream.getTracks().forEach(t => t.stop());
+    }
+    if (captureInterval) clearInterval(captureInterval);
+});
+</script>
+{% endblock %}
